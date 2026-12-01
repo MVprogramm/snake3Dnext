@@ -2,7 +2,6 @@ import { getCounterHead } from '../../animations/snakeAnimation/headAnimations/s
 import { getFoodCoord } from '../food/food'
 import { getSnakeHeadParams } from '../snake/snake'
 import { getNewMoveDirection } from './changeDirectionEvent'
-import { getNewSwipeMove } from './swipeDirectionEvent'
 import { getFoodEaten } from './snakeCatchesFoodEvent'
 import { checkMistake } from '../lives/isMistake'
 /**
@@ -21,12 +20,7 @@ export function snakeMovesTowardsFood(): void {
     const { snakeHeadCoordX, snakeHeadCoordY } = getSnakeHeadParams()
     const [foodX, foodY] = getFoodCoord()
 
-    const dir =
-      getNewMoveDirection() === ''
-        ? getNewSwipeMove() === ''
-          ? ''
-          : getNewSwipeMove()
-        : getNewMoveDirection()
+    const dir = getNewMoveDirection()
 
     const lineX = snakeHeadCoordX === foodX
     const lineY = snakeHeadCoordY === foodY
