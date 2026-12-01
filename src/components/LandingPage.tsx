@@ -1,10 +1,13 @@
 import React, { memo, useEffect, useState } from 'react'
 import Image from 'next/image'
 import SessionHistoryPanel from './SessionHistoryPanel'
+import ControlsDemo from './ControlsDemo'
+import { DEMO_DURATION } from '../assets/controlsDemo/timeline'
 import { getSupabaseClient } from '../services/supabaseClient'
 
 function LandingPage({ onStart }: { onStart: () => void }) {
   const [userEmail, setUserEmail] = useState('')
+  const [showControlsDemo, setShowControlsDemo] = useState(false)
 
   useEffect(() => {
     const supabase = getSupabaseClient()
@@ -31,10 +34,31 @@ function LandingPage({ onStart }: { onStart: () => void }) {
     }
   }, [])
 
-  const startClassic = onStart
+  function markDemoSeen() {
+    try { localStorage.setItem('snake3d-controls-demo-seen', '1') } catch { /* Storage may be disabled. */ }
+  }
+
+  function startClassic() {
+    try {
+      if (localStorage.getItem('snake3d-controls-demo-seen')) { onStart(); return }
+    } catch { /* Still allow starting through the skippable demo. */ }
+    setShowControlsDemo(true)
+  }
+
+  function closeDemo() {
+    markDemoSeen()
+    setShowControlsDemo(false)
+  }
+
+  function startAfterDemo() {
+    markDemoSeen()
+    setShowControlsDemo(false)
+    onStart()
+  }
 
     return (
       <div className='menu-game menu-start-screen'>
+        {showControlsDemo && <ControlsDemo onClose={closeDemo} onStart={startAfterDemo} />}
         <div className='landing-shell'>
           <header className='landing-header'>
             <a className='landing-logo' href='#top' aria-label='Snake 3D — наверх'>
@@ -73,6 +97,7 @@ function LandingPage({ onStart }: { onStart: () => void }) {
                   Полная учебная программа, тест мастерства и турниры — следующие этапы развития игры.
                 </p>
                 <div className='hero-actions'>
+                  <button className='button button-ghost' type='button' onClick={() => setShowControlsDemo(true)}>Как играть · {DEMO_DURATION} секунд</button>
                   <button className='button button-primary' type='button' onClick={startClassic}>
                     <i className='fa-solid fa-play' aria-hidden='true'></i> Начать обучение
                   </button>

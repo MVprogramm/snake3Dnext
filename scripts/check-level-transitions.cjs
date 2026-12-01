@@ -133,6 +133,51 @@ tap(1200);arena.render();
 assert.equal(hudAttributes.get('data-view-mode'),'close-up');
 assert.equal(controlAttributes.get('data-control-state'),'close-up');
 assert.equal(parseFloat(arenaProperties.get('--reference-width')),8000);
+// Exercise the actual render path: fixed camera and world transforms, centred
+// rendered head, and identical pixel translation for every field point/background.
+const targetHead=new THREE.Group();targetHead.name='snake-head-camera-target';arena.gameplay.add(targetHead);
+const baseCameraPosition=camera.position.toArray(),baseCameraRotation=camera.quaternion.toArray();
+const baseFieldMatrix=fieldPivot.matrixWorld.toArray();
+const landmarks=[[-12,-6,0],[12,6,0],[0,0,1]].map(p=>new THREE.Vector3(...p).applyMatrix4(arena.gameplay.matrixWorld));
+const pixels=point=>{const p=point.clone().project(lastRenderCamera);return [(p.x+1)*mount.clientWidth/2,(1-p.y)*mount.clientHeight/2]};
+let previousPixels,previousBackdrop;
+for(const position of [[0,0,0],[.02,0,0],[8,5,.3],[-10,-7,0],[21,0,0],[-21,0,0],[0,11,0],[0,-11,0],[20,10,0]]){
+  targetHead.position.set(...position);arena.render();
+  const centre=pixels(new THREE.Vector3(position[0],position[1],0).applyMatrix4(arena.gameplay.matrixWorld));
+  if(position[1]===0 && (position[0]===0 || position[0]===.02)) assert(Math.abs(centre[0]-mount.clientWidth/2)<1e-7 && Math.abs(centre[1]-mount.clientHeight/2)<1e-7,JSON.stringify({position,centre}));
+  assert.deepEqual(camera.position.toArray(),baseCameraPosition);
+  assert.deepEqual(camera.quaternion.toArray(),baseCameraRotation);
+  assert.deepEqual(fieldPivot.matrixWorld.toArray(),baseFieldMatrix);
+  // Bounds follow the outer blue fence baked into the reference background.
+  // Check its final CSS pixel placement independently of the 3D field surface.
+  const fence=[[576,326],[1096,326],[1138,360],[1183,619],[1139,663],[538,663],[489,619],[532,360]];
+  const imageWidth=parseFloat(arenaProperties.get('--reference-width')),imageHeight=parseFloat(arenaProperties.get('--reference-height'));
+  const backgroundX=parseFloat(arenaProperties.get('--pan-x'))+parseFloat(arenaProperties.get('--camera-pan-x'));
+  const backgroundY=parseFloat(arenaProperties.get('--pan-y'))+parseFloat(arenaProperties.get('--camera-pan-y'));
+  const boundary=fence.map(([x,y])=>[mount.clientWidth/2+(x/1672-.5)*imageWidth+backgroundX,mount.clientHeight/2+(y/941-.5)*imageHeight+backgroundY]);
+  assert(centre[0]>=20 && centre[0]<=mount.clientWidth-20 && centre[1]>=20 && centre[1]<=mount.clientHeight-20,'ground-level head must remain visible with space to the screen edge');
+  const xs=boundary.map(point=>point[0]),ys=boundary.map(point=>point[1]);
+  assert(Math.min(...xs)<=1e-7 && Math.max(...xs)>=mount.clientWidth-1e-7);
+  assert(Math.min(...ys)<=1e-7 && Math.max(...ys)>=mount.clientHeight-1e-7);
+  const currentPixels=landmarks.map(pixels);
+  const backdrop=['--camera-pan-x','--camera-pan-y'].map(key=>parseFloat(arenaProperties.get(key)));
+  if(previousPixels)for(let i=0;i<landmarks.length;i++)for(let axis=0;axis<2;axis++){
+    assert(Math.abs((currentPixels[i][axis]-previousPixels[i][axis])-(backdrop[axis]-previousBackdrop[axis]))<1e-7,'all field points and background shift by the same pixels');
+  }
+  previousPixels=currentPixels;previousBackdrop=backdrop;
+}
+// Eating lift alone must not move the crop or background, including on a tilted field.
+targetHead.position.set(3,2,0);arena.render();
+const eatingView=lastRenderCamera.projectionMatrix.toArray();
+const eatingBackdrop=['--camera-pan-x','--camera-pan-y'].map(key=>arenaProperties.get(key));
+for(const height of [.05,.4,1,.3,0]){
+  targetHead.position.z=height;arena.render();
+  lastRenderCamera.projectionMatrix.toArray().forEach((value,index)=>assert(Math.abs(value-eatingView[index])<1e-10));
+  ['--camera-pan-x','--camera-pan-y'].forEach((key,index)=>assert(Math.abs(parseFloat(arenaProperties.get(key))-parseFloat(eatingBackdrop[index]))<1e-7));
+}
+targetHead.removeFromParent();arena.render();
+console.log('PASS: close-up follows in the interior, stops at blue fence with head/field-edge clearance, preserves eating-lift stability and keeps field/background aligned.');
+
 assert(referenceBoards.every(board=>!board.visible));
 handlers.get('pointerdown')(event(100,100));handlers.get('pointermove')(event(156,100));arena.render();
 assert(parseFloat(arenaProperties.get('--reference-width'))>mount.clientWidth*2);
@@ -185,7 +230,8 @@ console.log('PASS: calibrated recovery; side/top/bottom gap coverage; automatic 
 // Drive the actual Game frame callback with controlled hook storage and timers.
 // This specifically checks late callbacks, without depending on rendering speed.
 const fs = require('fs'), ts = require('typescript'), assert = require('node:assert/strict');
-let level = 1, interrupted = false, frame, cursor = 0, nextTimer = 0;
+let level = 1, interrupted = false, menuVisible = false, frame, cursor = 0, nextTimer = 0;
+const frameState = { gl: { domElement: { style: {} } } };
 const slots = [], timers = new Map();
 const hooks = {
   useState(initial) {
@@ -213,7 +259,10 @@ function dependency(name) {
   if (name === 'react/jsx-runtime') return require(name);
   if (name === '@react-three/fiber') return { useFrame(callback) { frame = callback; } };
   if (name === './Scene') return { Scene() {} };
-  if (name.includes('menuStore')) return { useMenuStore: select => select({ isVisible: false, titleMenu: 'start' }) };
+  if (name.includes('menuStore')) {
+    const getState = () => ({ isVisible: menuVisible, titleMenu: 'start' });
+    return { useMenuStore: Object.assign(select => select(getState()), { getState }) };
+  }
   if (name.includes('interruptGameEvent')) return { getInterruptGame: () => interrupted };
   if (name.includes('currentLevel')) return { getCurrentLevel: () => level };
   if (name.includes('pauseEvent')) return { keyboardPauseEvent() {} };
@@ -222,20 +271,26 @@ function dependency(name) {
 new Function('require', 'exports', code)(dependency, moduleValue.exports);
 function render() { cursor = 0; return moduleValue.exports.Game(); }
 let scene = render(); assert.equal(scene.key, '1');
-interrupted = true; frame(null, 1 / 60);
-assert.equal(timers.size, 1);
-const lateCallback = [...timers.values()][0];
-level = 2; interrupted = false; frame(null, 1 / 60);
-assert.equal(timers.size, 0); scene = render(); assert.equal(scene.key, '2');
-lateCallback(); assert.equal(render().key, '2');
-// A real end still hides the scene; subsequent continuation restores it.
-interrupted = true; frame(null, 1 / 60);
-const [timerId, finish] = [...timers.entries()][0]; timers.delete(timerId); finish();
+// Completion resets the engine level in the same tick. Hide before drawing.
+level = 2; interrupted = true; menuVisible = true; frame(frameState, 1 / 60);
+assert.equal(frameState.gl.domElement.style.visibility, 'hidden');
 assert.equal(render(), false);
-interrupted = false; frame(null, 1 / 60); assert.equal(render().key, '2');
-// A short same-level interruption also cancels its pending finish.
-interrupted = true; frame(null, 1 / 60); assert.equal(timers.size, 1);
-const cancelled = [...timers.values()][0]; interrupted = false; frame(null, 1 / 60);
-assert.equal(timers.size, 0); cancelled(); assert.equal(render().key, '2');
-console.log('PASS: Game scene keys, late finish callbacks, real finish, continuation, and same-level timeout cancellation.');
+assert.equal(timers.size, 0);
+// The interrupt clears on the next tick, but the completion dialog stays open.
+interrupted = false; frame(frameState, 1 / 60);
+assert.equal(render(), false);
+assert.equal(frameState.gl.domElement.style.visibility, 'hidden');
+menuVisible = false; frame(frameState, 1 / 60);
+assert.equal(render().key, '2');
+assert.equal(frameState.gl.domElement.style.visibility, '');
+// Pause preserves the field; a genuine same-level finish hides immediately.
+menuVisible = true; frame(frameState, 1 / 60);
+assert.equal(render().key, '2');
+interrupted = true; frame(frameState, 1 / 60);
+assert.equal(render(), false);
+assert.equal(frameState.gl.domElement.style.visibility, 'hidden');
+interrupted = false; menuVisible = false; frame(frameState, 1 / 60);
+assert.equal(render().key, '2');
+assert.equal(frameState.gl.domElement.style.visibility, '');
+console.log('PASS: same-frame canvas hiding, completion dialog retention, scene keys, pause and continuation.');
 }

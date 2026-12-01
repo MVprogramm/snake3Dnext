@@ -9,15 +9,13 @@ import { keyboardPauseEvent } from '../engine/events/pauseEvent'
 import { getInterruptGame } from '../engine/events/interruptGameEvent'
 import { getCurrentLevel } from '../engine/levels/currentLevel'
 
-const SCENE_FINISH_DELAY_MS = 500
-
 export const Game = () => {
   const isVisible = useMenuStore((state) => state.isVisible)
   const titleMenu = useMenuStore((state) => state.titleMenu)
   const [showScene, setShowScene] = useState(true)
   const [sceneLevel, setSceneLevel] = useState(getCurrentLevel)
   const sceneLevelRef = useRef(sceneLevel)
-  const finishTimeoutRef = useRef<number | null>(null)
+  const sceneHiddenRef = useRef(false)
 
   useEffect(() => {
     document.removeEventListener('keydown', keyboardEvents)
@@ -35,15 +33,7 @@ export const Game = () => {
     }
   }, [isVisible, titleMenu])
 
-  useEffect(() => {
-    return () => {
-      if (finishTimeoutRef.current !== null) {
-        window.clearTimeout(finishTimeoutRef.current)
-      }
-    }
-  }, [])
-
-  useFrame((_, delta) => {
+  useFrame(({ gl }, delta) => {
     setLoop(delta)
     renderInfo()
 
@@ -54,22 +44,16 @@ export const Game = () => {
       setSceneLevel(currentLevel)
     }
 
-    if (changedLevel || !getInterruptGame()) {
-      // A previous level's delayed finish must never hide the new scene.
-      if (finishTimeoutRef.current !== null) {
-        window.clearTimeout(finishTimeoutRef.current)
-        finishTimeoutRef.current = null
-      }
-      if (!showScene) setShowScene(true)
-    } else if (showScene && finishTimeoutRef.current === null) {
-      const finishedLevel = currentLevel
-      finishTimeoutRef.current = window.setTimeout(() => {
-        finishTimeoutRef.current = null
-        if (getCurrentLevel() === finishedLevel && getInterruptGame()) {
-          setShowScene(false)
-        }
-      }, SCENE_FINISH_DELAY_MS)
+    // Hide the canvas synchronously, before later animation callbacks can draw
+    // reset snake coordinates. React unmounting alone can miss this frame.
+    if (changedLevel || getInterruptGame()) {
+      sceneHiddenRef.current = true
+    } else if (!useMenuStore.getState().isVisible) {
+      sceneHiddenRef.current = false
     }
+    gl.domElement.style.visibility = sceneHiddenRef.current ? 'hidden' : ''
+    const visible = !sceneHiddenRef.current
+    if (showScene !== visible) setShowScene(visible)
   }, -100)
 
   return showScene && <Scene key={sceneLevel} />

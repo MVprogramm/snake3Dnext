@@ -5,9 +5,8 @@ import { getInfoLayout } from "./infoLayout";
 import fieldSettings from "../../engine/field/arena.json";
 import { isPlayableCell } from "../../engine/field/fieldGeometry";
 import { getSnakeUnitPosition } from "../../animations/snakeAnimation/bodyAnimations/snakeBodyProps";
-import { getCurrentLevel } from "../../engine/levels/currentLevel";
-import { FollowingCamera } from "./followingCamera";
 import { cropCameraToViewport } from "./viewportCamera";
+import { clampViewportCentre } from "./viewportBounds";
 import { createScreenRoundCorrection } from "../obstacleSymbols/screenRoundSymbols";
 export function createTrainingArena(renderer, camera, mount, panHandle) {
 const scene=new THREE.Scene();
@@ -32,6 +31,12 @@ function syncSidePanelWidths(width,height,panX=0,panY=0){
 const REFERENCE_WIDTH=1672;
 const REFERENCE_HEIGHT=941;
 const REFERENCE_OBJECTS_OFFSET_Y=20;
+// Outer blue fence in reference-arena.png pixels, including the cut corners.
+// Bound the view by the enclosure, leaving the playing surface's edges visible.
+const REFERENCE_FENCE_OUTLINE=[
+  [576,326],[1096,326],[1138,360],[1183,619],
+  [1139,663],[538,663],[489,619],[532,360],
+];
 const FIELD_SCREEN_WIDTH=586;
 const FIELD_SCREEN_HEIGHT=251;
 const FIELD_SAFE_MARGIN=1.5;
@@ -1191,15 +1196,10 @@ gamePlane.add(overhead);
 let previousWidth=0, previousHeight=0;
 let previousMountWidth=0, previousMountHeight=0;
 const rendererSize = new THREE.Vector2();
-const following = new FollowingCamera();
 const viewportCamera = new THREE.PerspectiveCamera();
 const correctRoundSymbols=createScreenRoundCorrection();
-const fieldOutline = Array.from({length:fieldPos.count},()=>new THREE.Vector3());
 const headWorld = new THREE.Vector3();
-const fieldCentre = new THREE.Vector3();
-const fixedCentre = new THREE.Vector3();
-const movingCentre = new THREE.Vector3();
-let cameraLevel = getCurrentLevel();
+const headScreen = new THREE.Vector3();
 function setCloseUpMode(enabled){
    if(closeUpMode===enabled)return;
    if(enabled)normalView={x:pan.x,y:pan.y};
@@ -1207,8 +1207,6 @@ function setCloseUpMode(enabled){
    viewScale=enabled?4:1.6;
    pan.x=enabled?0:normalView.x;
    pan.y=enabled?0:normalView.y;
-   following.active=false;
-   following.offset.set(0,0,0);
    dragPointer=null;
    lastTap=null;
    zoomLimitHint=!enabled;
@@ -1236,35 +1234,47 @@ return {
      syncViewLayout();
    }
    scene.updateMatrixWorld(true);
-   for(let i=0;i<fieldPos.count;i++)fieldOutline[i].fromBufferAttribute(fieldPos,i).applyMatrix4(field.matrixWorld);
    const head=getSnakeUnitPosition()[0];
-   if(head)headWorld.set(head[0],head[1],0).applyMatrix4(gameplay.matrixWorld);
-   const level=getCurrentLevel();
-   const activeCamera=closeUpMode?following.update(camera,fieldOutline,head?headWorld:null,{
-     width:mountWidth,height:mountHeight,imageWidth:expectedSize.width,imageHeight:expectedSize.height,
-     panX:pan.x,panY:pan.y+REFERENCE_OBJECTS_OFFSET_Y*expectedSize.height/REFERENCE_HEIGHT,
-   },delta,level!==cameraLevel,true):camera;
-   cameraLevel=level;
-   hudContainer?.setAttribute?.('data-camera-mode',following.active?'following':'fixed');
-   // Move the reference backdrop with the field rather than leaving it behind.
-   field.getWorldPosition(fieldCentre);
-   fixedCentre.copy(fieldCentre).project(camera);
-   movingCentre.copy(fieldCentre).project(activeCamera);
-   const backdropX=(movingCentre.x-fixedCentre.x)*expectedSize.width/2;
-   const backdropY=-(movingCentre.y-fixedCentre.y)*expectedSize.height/2;
+   const renderedHead=gameplay.getObjectByName('snake-head-camera-target');
+   if(renderedHead){
+     renderedHead.getWorldPosition(headWorld);
+     gameplay.worldToLocal(headWorld);
+     // Follow the head's footprint, not its eating-animation elevation.
+     headWorld.z=0;
+     headWorld.applyMatrix4(gameplay.matrixWorld);
+   }
+   else if(head)headWorld.set(head[0],head[1],0).applyMatrix4(gameplay.matrixWorld);
+   const imagePanY=pan.y+REFERENCE_OBJECTS_OFFSET_Y*expectedSize.height/REFERENCE_HEIGHT;
+   let backdropX=0,backdropY=0;
+   if(closeUpMode && (renderedHead || head)){
+     // Scroll the calibrated image, never translate/rotate the physical camera.
+     // The same pixel shift applies to every 3D point and the reference backdrop.
+     headScreen.copy(headWorld).project(camera);
+     // Background pixels do not include the 3D objects' vertical calibration
+     // offset. Convert the fence into the crop's coordinate system explicitly.
+     const outline=REFERENCE_FENCE_OUTLINE.map(([x,y])=>({
+       x:(x/REFERENCE_WIDTH-.5)*expectedSize.width,
+       y:((y-REFERENCE_OBJECTS_OFFSET_Y)/REFERENCE_HEIGHT-.5)*expectedSize.height,
+     }));
+     const target={x:headScreen.x*expectedSize.width/2,y:-headScreen.y*expectedSize.height/2};
+     const centre=clampViewportCentre(target,outline,mountWidth,mountHeight);
+     backdropX=-centre.x-pan.x;
+     backdropY=-centre.y-imagePanY;
+   }
+   const viewPanX=pan.x+backdropX,viewPanY=imagePanY+backdropY;
+   hudContainer?.setAttribute?.('data-camera-mode',closeUpMode?'following':'fixed');
    mount.style.setProperty('--camera-pan-x',`${backdropX}px`);
    mount.style.setProperty('--camera-pan-y',`${backdropY}px`);
    syncSidePanelWidths(expectedSize.width,expectedSize.height,pan.x+backdropX,pan.y+backdropY);
-   const imagePanY=pan.y+REFERENCE_OBJECTS_OFFSET_Y*expectedSize.height/REFERENCE_HEIGHT;
-   cropCameraToViewport(viewportCamera,activeCamera,expectedSize.width,expectedSize.height,
-     mountWidth,mountHeight,pan.x,imagePanY);
+   cropCameraToViewport(viewportCamera,camera,expectedSize.width,expectedSize.height,
+     mountWidth,mountHeight,viewPanX,viewPanY);
    correctRoundSymbols(gameplay,viewportCamera,mountWidth,mountHeight);
    // Preserve the old canvas boundary when the reference image is smaller than
    // the screen, without allocating pixels for its offscreen portion.
-   const left=Math.max(0,(mountWidth-expectedSize.width)/2+pan.x);
-   const right=Math.min(mountWidth,(mountWidth+expectedSize.width)/2+pan.x);
-   const top=Math.max(0,(mountHeight-expectedSize.height)/2+imagePanY);
-   const bottom=Math.min(mountHeight,(mountHeight+expectedSize.height)/2+imagePanY);
+   const left=Math.max(0,(mountWidth-expectedSize.width)/2+viewPanX);
+   const right=Math.min(mountWidth,(mountWidth+expectedSize.width)/2+viewPanX);
+   const top=Math.max(0,(mountHeight-expectedSize.height)/2+viewPanY);
+   const bottom=Math.min(mountHeight,(mountHeight+expectedSize.height)/2+viewPanY);
    renderer.setScissor(left,mountHeight-bottom,Math.max(0,right-left),Math.max(0,bottom-top));
    // Clear the whole viewport before clipping to avoid stale pixels after pan/zoom.
    renderer.setScissorTest(false);

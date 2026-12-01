@@ -71,7 +71,7 @@ const Snake = () => {
       {snakeSeparate.map((ref, index) => {
         if (index === 0) {
           return (
-            <group key={index} ref={headRef}>
+            <group key={index} ref={headRef} name='snake-head-camera-target'>
               <SportSnakePart part='head' />
             </group>
           )

@@ -233,7 +233,7 @@ const Obstacles: React.FC = () => {
         return (
           <group key={key}>
             <group ref={frameRefs.current[key]}>
-              <ObstacleCellFrame color='#2470ff' />
+              <ObstacleCellFrame color='#38cfff' />
             </group>
             <group ref={ref}>
               <MovingObstacleSymbol axis={obsType === 'x' ? 'x' : 'y'} direction={directionArray[index] ?? 1} />
