@@ -43,7 +43,8 @@ const hudStyle = {setProperty:(key,value)=>hudProperties.set(key,value),removePr
 const handlers = new Map();
 const mount={clientWidth:1672,clientHeight:941,style,classList:classes(),parentElement:{style:hudStyle,setAttribute:(key,value)=>hudAttributes.set(key,value),removeAttribute:key=>hudAttributes.delete(key)}};
 const controlAttributes=new Map();
-const handle={style,classList:classes(),setAttribute:(key,value)=>controlAttributes.set(key,value),querySelector:()=>({classList:classes()}),addEventListener:(name,callback)=>handlers.set(name,callback),setPointerCapture(){},hasPointerCapture:()=>false};
+const cameraLabel={textContent:''};
+const handle={style,classList:classes(),setAttribute:(key,value)=>controlAttributes.set(key,value),querySelector:()=>cameraLabel,addEventListener:(name,callback)=>handlers.set(name,callback),setPointerCapture(){},hasPointerCapture:()=>false};
 const size=new THREE.Vector2();let renders=0,lastRenderCamera;const renderer={capabilities:{getMaxAnisotropy:()=>4},shadowMap:{},setClearColor(){},setScissor(){},setScissorTest(){},clear(){},setSize:(w,h)=>size.set(w,h),getSize:out=>out.copy(size),render(scene,activeCamera){renders++;lastRenderCamera=activeCamera;assert.equal(activeCamera.view.width,size.x);assert.equal(activeCamera.view.height,size.y)}};
 const camera=new THREE.PerspectiveCamera(38,1672/941,.1,240);
 const {createTrainingArena}=require(process.cwd()+'/src/assets/trainingArena/createTrainingArena.ts');
@@ -54,7 +55,7 @@ const referenceBoards=fieldPivot.parent.children.filter(object=>object!==fieldPi
 assert.equal(referenceBoards.length,12);
 assert.equal(hudAttributes.get('data-view-mode'),'normal');
 assert.equal(hudAttributes.get('data-camera-mode'),'fixed');
-assert.equal(controlAttributes.get('data-control-state'),'arrows');
+assert.equal(controlAttributes.get('data-control-state'),'overview');
 // Reproduce R3F's response to a temporary in-flow menu fallback, without a window resize.
 renderer.setSize(1000,300);camera.aspect=1000/300;camera.updateProjectionMatrix();arena.render();
 assert.deepEqual(size.toArray(),expected.toArray());assert.deepEqual(camera.projectionMatrix.toArray(),projection);
@@ -64,36 +65,38 @@ mount.clientHeight=941;arena.render();renderer.setSize(500,500);camera.aspect=1;
 assert.equal(renders,5);
 assert.equal(parseFloat(hudProperties.get('--arena-gap-left')),0);
 assert.equal(parseFloat(hudProperties.get('--arena-gap-right')),0);
-// A wide viewport at minimum zoom exposes side gaps; panel widths must follow them.
-global.innerWidth=2000;global.innerHeight=800;mount.clientWidth=2000;mount.clientHeight=800;arena.render();
-const event=(x,y)=>({pointerId:1,pointerType:'mouse',button:0,clientX:x,clientY:y,preventDefault(){}});
-handlers.get('pointerdown')(event(100,100));handlers.get('pointermove')(event(44,100));arena.render();
-const gap=(innerWidth-parseFloat(arenaProperties.get('--reference-width')))/2;
-assert(gap>200);
-assert.equal(parseFloat(hudProperties.get('--arena-gap-left')),gap);
-assert.equal(parseFloat(hudProperties.get('--arena-gap-right')),gap);
-handlers.get('pointerup')(event(44,100));
-// Growing back to the original scale removes the exposed areas.
-handlers.get('pointerdown')(event(44,100));handlers.get('pointermove')(event(100,100));arena.render();
-assert.equal(parseFloat(hudProperties.get('--arena-gap-left')),0);
-assert.equal(parseFloat(hudProperties.get('--arena-gap-right')),0);
-handlers.get('pointerup')(event(100,100));
-// A taller viewport exposes top/bottom gaps at minimum scale.
-global.innerWidth=1200;global.innerHeight=1000;mount.clientWidth=1200;mount.clientHeight=1000;arena.render();
-handlers.get('pointerdown')(event(100,100));handlers.get('pointermove')(event(100,156));arena.render();
-assert.equal(hudAttributes.get('data-info-layout'),'horizontal');
-const verticalGap=(innerHeight-parseFloat(arenaProperties.get('--reference-height')))/2;assert(verticalGap>100);
-assert.equal(parseFloat(hudProperties.get('--arena-gap-top')),verticalGap);
-assert.equal(parseFloat(hudProperties.get('--arena-gap-bottom')),verticalGap);
-handlers.get('pointerup')(event(100,156));
-// Changing back to a wide viewport restores the side bars.
-global.innerWidth=2000;global.innerHeight=800;mount.clientWidth=2000;mount.clientHeight=800;arena.render();
-assert.equal(hudAttributes.get('data-info-layout'),'vertical');
+// Overview fits the uppermost display and the full enclosure at mobile sizes.
+const topDisplay=referenceBoards.flatMap(p=>p.children).find(p=>p.renderOrder===102);
+assert(topDisplay);
+function assertOverviewVisible(){
+ const points=[];
+ const vertices=topDisplay.geometry.getAttribute('position');
+ for(let i=0;i<vertices.count;i++)points.push(new THREE.Vector3().fromBufferAttribute(vertices,i).applyMatrix4(topDisplay.matrixWorld));
+ for(const point of points){
+  const ndc=point.project(lastRenderCamera);
+  assert(ndc.x>=-1 && ndc.x<=1 && ndc.y>=-1 && ndc.y<=1,'uppermost display must fit the overview');
+ }
+ const iw=parseFloat(arenaProperties.get('--reference-width')),ih=parseFloat(arenaProperties.get('--reference-height'));
+ assert.equal(mount.clientHeight/2-ih/2+parseFloat(arenaProperties.get('--pan-y')),0,'overview backdrop must start at the top edge without a black strip');
+ for(const [x,y] of [[489,326],[1183,326],[489,663],[1183,663]]){
+  const px=mount.clientWidth/2+(x/1672-.5)*iw;
+  const py=mount.clientHeight/2+(y/941-.5)*ih+parseFloat(arenaProperties.get('--pan-y'));
+  assert(px>=0 && px<=mount.clientWidth && py>=0 && py<=mount.clientHeight,'full enclosure must fit the overview');
+ }
+}
+assertOverviewVisible();
+assert(!handlers.has('pointerdown'));assert(!handlers.has('pointermove'));
+const tap=()=>handlers.get('click')({detail:1});
+for(const [width,height] of [[2000,800],[1200,1000],[844,390],[667,320],[320,667]]){
+ global.innerWidth=width;global.innerHeight=height;
+ mount.clientWidth=width;mount.clientHeight=height;arena.render();
+ assert.equal(arenaProperties.get('--pan-x'),'0px');
+ assertOverviewVisible();
+}
 // Portrait rotation must also rotate the HUD coordinate system.
 global.innerWidth=600;global.innerHeight=1200;mount.clientWidth=1200;mount.clientHeight=600;arena.render();
 assert.equal(hudAttributes.get('data-info-rotated'),'true');
-assert.equal(hudAttributes.get('data-info-layout'),'vertical');
-assert(parseFloat(hudProperties.get('--arena-gap-left'))>0);
+assertOverviewVisible();
 global.innerWidth=2000;global.innerHeight=800;mount.clientWidth=2000;mount.clientHeight=800;arena.render();
 assert.equal(hudAttributes.get('data-info-rotated'),'false');
 const {getInfoLayout}=require(process.cwd()+'/src/assets/trainingArena/infoLayout.ts');
@@ -102,34 +105,17 @@ assert.equal(portrait.orientation,'vertical');assert.equal(portrait.gaps.left,19
 assert.equal(portrait.screenGaps.top,190);assert.equal(portrait.screenGaps.bottom,110);
 const covered=getInfoLayout({viewportWidth:1200,viewportHeight:1000,imageWidth:1600,imageHeight:1400,panX:0,panY:0,rotated:false},'horizontal');
 assert.equal(covered.orientation,'vertical');
-// Normal mode caps zoom at 160% and never switches camera or hides scene boards.
-handlers.get('pointerdown')(event(100,100));handlers.get('pointermove')(event(1000,100));arena.render();
-handlers.get('pointerup')(event(1000,100));
+// A single activation immediately enters close-up from the initial overview.
 const normalWidth=parseFloat(arenaProperties.get('--reference-width'));
-assert.equal(normalWidth,3200);
-assert.equal(hudAttributes.get('data-camera-mode'),'fixed');
-assert(referenceBoards.every(board=>board.visible));
-assert.equal(controlAttributes.get('data-control-state'),'limit');
-// Overshoot cannot accumulate: reversing by ten pixels immediately zooms out.
-handlers.get('pointerdown')(event(100,100));handlers.get('pointermove')(event(200,100));
-handlers.get('pointermove')(event(190,100));arena.render();
-assert(parseFloat(arenaProperties.get('--reference-width'))<normalWidth);
-assert.equal(controlAttributes.get('data-control-state'),'arrows');
-handlers.get('pointermove')(event(210,100));handlers.get('pointerup')(event(210,100));arena.render();
-assert.equal(controlAttributes.get('data-control-state'),'limit');
+assert(normalWidth<2000);
+assert.equal(controlAttributes.get('aria-label'),cameraLabel.textContent);
 const savedPanX=arenaProperties.get('--pan-x'),savedPanY=arenaProperties.get('--pan-y');
-const tap=(time,pointerType='mouse',x=200,y=100)=>{
-  const value={...event(x,y),timeStamp:time,pointerType};
-  handlers.get('pointerdown')(value);handlers.get('pointerup')(value);
-};
 // Close-up is explicit, begins at 400%, and still uses a screen-sized renderer.
 const snakeState=require(process.cwd()+'/src/engine/snake/snake.ts');
 snakeState.setSnakeHeadParams({snakeHeadCoordX:22,snakeHeadCoordY:12,snakeHeadStepX:1,snakeHeadStepY:0});
 const visualSnake=require(process.cwd()+'/src/animations/snakeAnimation/bodyAnimations/snakeBodyProps.ts');
 visualSnake.setSnakeUnitPosition([[0,0,0]]);
-tap(1000);arena.render();
-assert.equal(hudAttributes.get('data-view-mode'),'normal','single click on magnifier must not enter');
-tap(1200);arena.render();
+tap();arena.render();
 assert.equal(hudAttributes.get('data-view-mode'),'close-up');
 assert.equal(controlAttributes.get('data-control-state'),'close-up');
 assert.equal(parseFloat(arenaProperties.get('--reference-width')),8000);
@@ -179,19 +165,10 @@ targetHead.removeFromParent();arena.render();
 console.log('PASS: close-up follows in the interior, stops at blue fence with head/field-edge clearance, preserves eating-lift stability and keeps field/background aligned.');
 
 assert(referenceBoards.every(board=>!board.visible));
-handlers.get('pointerdown')(event(100,100));handlers.get('pointermove')(event(156,100));arena.render();
-assert(parseFloat(arenaProperties.get('--reference-width'))>mount.clientWidth*2);
 assert.deepEqual(size.toArray(),[mount.clientWidth,mount.clientHeight]);
 assert.equal(hudAttributes.get('data-camera-mode'),'following');
-assert(referenceBoards.every(board=>!board.visible));
 assert(fieldPivot.visible,'field and gameplay remain visible');
-handlers.get('pointerup')(event(156,100));
-handlers.get('pointerdown')(event(156,100));handlers.get('pointermove')(event(100,100));
-handlers.get('pointerup')(event(100,100));
-assert.equal(hudAttributes.get('data-camera-mode'),'following');
-tap(2000);arena.render();
-assert.equal(hudAttributes.get('data-view-mode'),'close-up','single click on cross must not exit');
-tap(2200);arena.render();
+tap();arena.render();
 assert.equal(hudAttributes.get('data-view-mode'),'normal');
 assert.equal(hudAttributes.get('data-camera-mode'),'fixed');
 assert.equal(parseFloat(arenaProperties.get('--reference-width')),normalWidth);
@@ -199,14 +176,14 @@ assert.equal(arenaProperties.get('--pan-x'),savedPanX);
 assert.equal(arenaProperties.get('--pan-y'),savedPanY);
 assert.equal(arenaProperties.get('--camera-pan-x'),'0px');
 assert(referenceBoards.every(board=>board.visible));
-assert.equal(controlAttributes.get('data-control-state'),'limit');
-// Touch requires double taps for both entry and exit, without click ghosts.
-tap(3000,'touch');tap(3200,'touch');arena.render();
-assert.equal(hudAttributes.get('data-view-mode'),'close-up');
-tap(4000,'touch');arena.render();
-assert.equal(hudAttributes.get('data-view-mode'),'close-up','single touch on cross must not exit');
-tap(4200,'touch');arena.render();
-assert.equal(hudAttributes.get('data-view-mode'),'normal');
+assert.equal(controlAttributes.get('data-control-state'),'overview');
+// Native click is shared by touch, mouse, keyboard and assistive activation.
+for(const detail of [1,0,1,0]){
+ const wasClose=hudAttributes.get('data-view-mode')==='close-up';
+ handlers.get('click')({detail});arena.render();
+ assert.equal(hudAttributes.get('data-view-mode'),wasClose?'normal':'close-up');
+ assert.equal(controlAttributes.get('aria-label'),cameraLabel.textContent);
+}
 assert.equal(parseFloat(arenaProperties.get('--reference-width')),normalWidth);
 // Mode switches also preserve the rotated layout.
 global.innerWidth=600;global.innerHeight=1200;mount.clientWidth=1200;mount.clientHeight=600;arena.render();
@@ -217,12 +194,13 @@ assert.equal(hudAttributes.get('data-camera-mode'),'following');
 assert(referenceBoards.every(board=>!board.visible));
 arena.setCloseUpMode(false);arena.render();
 assert.equal(arenaProperties.get('--reference-width'),portraitNormalWidth);
+assertOverviewVisible();
 assert.equal(hudAttributes.get('data-camera-mode'),'fixed');
 assert(referenceBoards.every(board=>board.visible));
 arena.dispose();for(const side of ['left','right','top','bottom'])assert(!hudProperties.has(`--arena-gap-${side}`));
 assert(!hudAttributes.has('data-info-layout'));assert(!hudAttributes.has('data-info-rotated'));
 assert(!hudAttributes.has('data-view-mode'));
-console.log('PASS: calibrated recovery; side/top/bottom gap coverage; automatic orientation both ways; rotated pan; side panels at full coverage and cleanup.');
+console.log('PASS: calibrated recovery; side/top/bottom gap coverage; automatic orientation both ways; single-tap camera toggle; side panels at full coverage and cleanup.');
 
 }
 

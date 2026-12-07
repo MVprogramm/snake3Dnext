@@ -5,6 +5,7 @@ import { Box3, BufferGeometry, Float32BufferAttribute, Group, Vector3 } from 'th
 import SportSnakeModel from '../assets/sportSnake/SportSnakeModel'
 import { createDemoFrames } from '../assets/controlsDemo/replay'
 import { appleCONFIG } from '../config/appleConfig'
+import WebGLBoundary from './WebGLBoundary'
 
 function Replay({ time, onReady }: { time: number; onReady: () => void }) {
   const { camera, size } = useThree()
@@ -63,7 +64,7 @@ function Replay({ time, onReady }: { time: number; onReady: () => void }) {
 }
 
 export default function ControlsDemoScene(props: { time: number; onReady: () => void }) {
-  return <Canvas orthographic shadows dpr={[1, 2]} camera={{ position: [0, -18, 36], near: .1, far: 150 }}>
+  return <WebGLBoundary><Canvas orthographic shadows dpr={[1, 2]} camera={{ position: [0, -18, 36], near: .1, far: 150 }}>
     <Suspense fallback={null}><Replay {...props} /></Suspense>
-  </Canvas>
+  </Canvas></WebGLBoundary>
 }

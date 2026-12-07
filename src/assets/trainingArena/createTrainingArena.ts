@@ -41,10 +41,8 @@ const FIELD_SCREEN_WIDTH=586;
 const FIELD_SCREEN_HEIGHT=251;
 const FIELD_SAFE_MARGIN=1.5;
 let closeUpMode=false;
-let normalView={x:0,y:0};
-let zoomLimitHint=false;
-let lastTap=null;
-const getMaxViewScale=()=>closeUpMode?4:1.6;
+const getMinViewScale=()=>1;
+const getMaxViewScale=()=>4;
 hudContainer?.setAttribute?.('data-view-mode','normal');
 let viewScale=1;
 function needsLandscapeLayout() {
@@ -74,8 +72,13 @@ function getReferenceFit(){
   };
 }
 function getReferenceRenderSize(){
-  const {baseScale}=getReferenceFit();
-  const scale=baseScale*viewScale;
+  const {baseScale,viewportWidth,viewportHeight}=getReferenceFit();
+  // Fit the entire enclosure together with the uppermost display (y=20..90).
+  // Keep a 16px viewport margin, including on short mobile landscape screens.
+  const overviewScale=Math.min(baseScale,
+    Math.max(1,viewportWidth-32)/726,
+    Math.max(1,viewportHeight-32)/700);
+  const scale=closeUpMode?baseScale*viewScale:overviewScale;
   return {width:Math.round(REFERENCE_WIDTH*scale),height:Math.round(REFERENCE_HEIGHT*scale)};
 }
 function syncReferenceSize({width,height}) {
@@ -113,160 +116,24 @@ syncReferenceSize(initialRenderSize);
 renderer.setSize(mount.clientWidth,mount.clientHeight);
 renderer.toneMappingExposure=1.12;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-// The move handle in the bottom-right corner is the sole pan control. Its short
-// travel maps to the complete hidden extent of the image and Three.js layer.
-
-const panArrows=Object.fromEntries(
-  ['up','down','left','right'].map(direction=>[
-    direction,panHandle.querySelector(`[data-pan-direction="${direction}"]`),
-  ]),
-);
-const scaleArrows=Object.fromEntries(
-  ['up','down','left','right'].map(direction=>[
-    direction,panHandle.querySelector(`[data-scale-direction="${direction}"]`),
-  ]),
-);
-const HANDLE_TRAVEL=56;
+// A fixed, single-tap control switches overview and snake-following close-up.
 const pan={x:0,y:0};
-let panBounds={x:0,y:0};
-let panAxis='x';
-let dragPointer=null;
-function getMinViewScale(){
-  const {baseScale,containScale}=getReferenceFit();
-  return Math.min(1,containScale/baseScale);
-}
-function getScaleHandlePosition(){
-  const range=viewScale>=1?getMaxViewScale()-1:1-getMinViewScale();
-  return range?THREE.MathUtils.clamp((viewScale-1)/range*HANDLE_TRAVEL,-HANDLE_TRAVEL,HANDLE_TRAVEL):0;
-}
 function renderPan(){
-  const controlState=closeUpMode?'close-up':zoomLimitHint?'limit':'arrows';
-  const label=closeUpMode?'Двойной клик — вернуться к масштабу 160%':zoomLimitHint
-    ?'Предел 160%. Двойной клик — крупный план; потяните назад для уменьшения'
-    :'Голубые стрелки — перемещение; белые — масштаб';
-  panHandle.setAttribute?.('data-control-state',controlState);
-  panHandle.setAttribute?.('aria-label',label);
-  panHandle.setAttribute?.('title',label);
+  const label=closeUpMode?'Всё поле':'Крупный план';
+  panHandle.setAttribute('data-control-state',closeUpMode?'close-up':'overview');
+  panHandle.setAttribute('aria-label',label);
+  panHandle.setAttribute('title',label);
+  panHandle.querySelector('[data-camera-label]').textContent=label;
+  const {height}=getReferenceRenderSize();
+  pan.x=0;
+  // Align the backdrop with the viewport's top: keep the top display visible
+  // without introducing an empty strip above the image.
+  pan.y=closeUpMode?0:(height-mount.clientHeight)/2;
   mount.style.setProperty('--pan-x',`${pan.x}px`);
   mount.style.setProperty('--pan-y',`${pan.y}px`);
-  const localX=panBounds.x?pan.x/panBounds.x*HANDLE_TRAVEL:0;
-  const localY=panBounds.y?pan.y/panBounds.y*HANDLE_TRAVEL:0;
-  const rotated=mount.classList.contains('landscape-layout');
-  const horizontalPan=rotated?panAxis==='y':panAxis==='x';
-  const scaleHandlePosition=getScaleHandlePosition();
-  panHandle.style.setProperty('--handle-x',`${(rotated?-localY:localX)+(horizontalPan?0:scaleHandlePosition)}px`);
-  panHandle.style.setProperty('--handle-y',`${(rotated?localX:localY)+(horizontalPan?-scaleHandlePosition:0)}px`);
-  const referenceSize=getReferenceRenderSize();
-  syncSidePanelWidths(referenceSize.width,referenceSize.height,pan.x,pan.y);
-  const screenX=rotated?-pan.y:pan.x;
-  const screenY=rotated?pan.x:pan.y;
-  const screenBoundX=rotated?panBounds.y:panBounds.x;
-  const screenBoundY=rotated?panBounds.x:panBounds.y;
-  const available={
-    left:screenX>-screenBoundX+.5,
-    right:screenX<screenBoundX-.5,
-    up:screenY>-screenBoundY+.5,
-    down:screenY<screenBoundY-.5,
-  };
-  // The button rotates with the arena; availability is still in screen axes.
-  const screenDirection=direction=>rotated
-    ? {up:'right',down:'left',left:'up',right:'down'}[direction]
-    : direction;
-  for(const [direction,arrow] of Object.entries(panArrows)){
-    arrow.classList.toggle('is-hidden',!available[screenDirection(direction)]);
-  }
-  const canScaleIn=viewScale<getMaxViewScale()-.001;
-  const canScaleOut=viewScale>getMinViewScale()+.001;
-  const scaleAvailable=horizontalPan
-    ? {up:canScaleIn,down:canScaleOut,left:false,right:false}
-    : {up:false,down:false,left:canScaleOut,right:canScaleIn};
-  for(const [direction,arrow] of Object.entries(scaleArrows)){
-    arrow.classList.toggle('is-hidden',!scaleAvailable[screenDirection(direction)]);
-  }
 }
-function syncPanBounds({width,height}){
-  const {baseScale,viewportWidth,viewportHeight}=getReferenceFit();
-  const overflowX=REFERENCE_WIDTH*baseScale-viewportWidth;
-  const overflowY=REFERENCE_HEIGHT*baseScale-viewportHeight;
-  panAxis=overflowX>=overflowY?'x':'y';
-  panBounds={
-    x:panAxis==='x'?Math.max(0,(width-mount.clientWidth)/2):0,
-    y:panAxis==='y'?Math.max(0,(height-mount.clientHeight)/2):0,
-  };
-  pan.x=THREE.MathUtils.clamp(pan.x,-panBounds.x,panBounds.x);
-  pan.y=THREE.MathUtils.clamp(pan.y,-panBounds.y,panBounds.y);
-  renderPan();
-}
-syncPanBounds(initialRenderSize);
-panHandle.addEventListener('pointerdown',event=>{
-  if(dragPointer!==null || (event.pointerType==='mouse' && event.button!==0))return;
-  dragPointer={
-    id:event.pointerId,x:event.clientX,y:event.clientY,
-    panX:pan.x,panY:pan.y,scalePosition:getScaleHandlePosition(),
-    startX:event.clientX,startY:event.clientY,moved:false,
-  };
-  panHandle.setPointerCapture(event.pointerId);
-  panHandle.classList.add('is-panning');
-  event.preventDefault();
-}, {signal});
-panHandle.addEventListener('pointermove',event=>{
-  if(dragPointer?.id!==event.pointerId)return;
-  if(Math.hypot(event.clientX-dragPointer.startX,event.clientY-dragPointer.startY)>5){
-    dragPointer.moved=true;
-    lastTap=null;
-  }
-  if(closeUpMode){event.preventDefault();return;}
-  const screenX=event.clientX-dragPointer.x;
-  const screenY=event.clientY-dragPointer.y;
-  const rotated=mount.classList.contains('landscape-layout');
-  const localX=rotated?screenY:screenX;
-  const localY=rotated?-screenX:screenY;
-  const horizontalPan=rotated?panAxis==='y':panAxis==='x';
-  const scaleDelta=horizontalPan?-screenY:screenX;
-  const rawScalePosition=dragPointer.scalePosition+scaleDelta;
-  const scalePosition=THREE.MathUtils.clamp(rawScalePosition,-HANDLE_TRAVEL,HANDLE_TRAVEL);
-  if(rawScalePosition>HANDLE_TRAVEL+.5){
-    zoomLimitHint=true;
-    // Discard overshoot so reversing the drag immediately zooms out.
-    dragPointer.scalePosition=HANDLE_TRAVEL;
-    if(horizontalPan)dragPointer.y=event.clientY;else dragPointer.x=event.clientX;
-  }else if(scalePosition<HANDLE_TRAVEL-.5){
-    zoomLimitHint=false;
-  }
-  const minScale=getMinViewScale();
-  const nextScale=1+(scalePosition/HANDLE_TRAVEL)*(scalePosition>=0?getMaxViewScale()-1:1-minScale);
-  if(Math.abs(nextScale-viewScale)>.0001){
-    viewScale=nextScale;
-    syncViewLayout(false);
-  }
-  pan.x=THREE.MathUtils.clamp(dragPointer.panX+localX*panBounds.x/HANDLE_TRAVEL,-panBounds.x,panBounds.x);
-  pan.y=THREE.MathUtils.clamp(dragPointer.panY+localY*panBounds.y/HANDLE_TRAVEL,-panBounds.y,panBounds.y);
-  renderPan();
-  event.preventDefault();
-}, {signal});
-function endPan(event,activate=false){
-  if(dragPointer?.id!==event.pointerId)return;
-  const tapped=!dragPointer.moved && Math.hypot(event.clientX-dragPointer.startX,event.clientY-dragPointer.startY)<=5;
-  dragPointer=null;
-  panHandle.classList.remove('is-panning');
-  if(panHandle.hasPointerCapture(event.pointerId))panHandle.releasePointerCapture(event.pointerId);
-  if(!activate || !tapped){lastTap=null;return;}
-  if(!closeUpMode && !zoomLimitHint)return;
-  const now=event.timeStamp??performance.now();
-  if(lastTap && now>=lastTap.time && now-lastTap.time<=500 && Math.hypot(event.clientX-lastTap.x,event.clientY-lastTap.y)<=20){
-    setCloseUpMode(!closeUpMode);
-  }else lastTap={time:now,x:event.clientX,y:event.clientY};
-}
-panHandle.addEventListener('pointerup',event=>endPan(event,true),{signal});
-panHandle.addEventListener('pointercancel',endPan,{signal});
-panHandle.addEventListener('lostpointercapture',endPan,{signal});
-// Native keyboard/screen-reader button activation does not generate pointer taps.
-panHandle.addEventListener('click',event=>{
-  if(event.detail===0){
-    if(closeUpMode)setCloseUpMode(false);
-    else if(zoomLimitHint)setCloseUpMode(true);
-  }
-},{signal});
+renderPan();
+panHandle.addEventListener('click',()=>setCloseUpMode(!closeUpMode),{signal});
 
 const arena = new THREE.Group();
 // The old canvas used a .50 × .45 non-uniform CSS scale.  Its projection is
@@ -1153,7 +1020,7 @@ function syncViewLayout(){
   positionCamera();
   syncReferenceBoardAnchors();
   renderer.setSize(mount.clientWidth,mount.clientHeight);
-  syncPanBounds({width,height});
+  renderPan();
 }
 const gameplay = new THREE.Group();
 // Existing game uses XY with Z up; source arena uses XZ with Y up.
@@ -1202,15 +1069,10 @@ const headWorld = new THREE.Vector3();
 const headScreen = new THREE.Vector3();
 function setCloseUpMode(enabled){
    if(closeUpMode===enabled)return;
-   if(enabled)normalView={x:pan.x,y:pan.y};
    closeUpMode=enabled;
-   viewScale=enabled?4:1.6;
-   pan.x=enabled?0:normalView.x;
-   pan.y=enabled?0:normalView.y;
-   dragPointer=null;
-   lastTap=null;
-   zoomLimitHint=!enabled;
-   panHandle.classList.remove('is-panning');
+   viewScale=enabled?4:1;
+   pan.x=0;
+   pan.y=0;
    hudContainer?.setAttribute?.('data-view-mode',enabled?'close-up':'normal');
    for(const board of referenceBoards)board.visible=!enabled;
    syncViewLayout();

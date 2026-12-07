@@ -59,6 +59,7 @@ import { Canvas } from '@react-three/fiber'
 import { ACESFilmicToneMapping, SRGBColorSpace } from 'three'
 import { useMenuStore } from '../store/menuStore'
 import ArenaViewport from './ArenaViewport'
+import WebGLBoundary from './WebGLBoundary'
 
 const Game = lazy(() => import('./Game').then((m) => ({ default: m.Game })))
 const Menu = lazy(() => import('./Menu'))
@@ -123,7 +124,7 @@ function Main() {
   return (
     <div className='main'>
       <Suspense fallback={<LoadingFallback text='Инициализация приложения...' />}>
-        <Wrapper>
+        <WebGLBoundary><Wrapper>
           <ArenaViewport />
 
           {isVisible && (
@@ -131,7 +132,7 @@ function Main() {
               <Menu />
             </Suspense>
           )}
-        </Wrapper>
+        </Wrapper></WebGLBoundary>
       </Suspense>
     </div>
   )
