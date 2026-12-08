@@ -12,6 +12,8 @@ import { getMaxScores } from '../scores/maxScoresPerLevel'
 import { setBonuses } from '../bonuses/bonusesPerLevel'
 import { useMenuStore } from '../../store/menuStore'
 import { saveGameSession } from '../../services/gameSessionRepository'
+import { observeWorld } from './observeWorld'
+import { finishObservation } from './observationJournal'
 /**
  * Отрабатывает успешное завершение текущего уровня игры
  * @description
@@ -30,7 +32,9 @@ function levelComplete(): void {
       name: 'you win',
       value: `your scores: ${getScores()}/${getMaxScores()}`,
     })
-    void saveGameSession({
+    observeWorld('won')
+    finishObservation('won')
+    const saving = saveGameSession({
       levelNumber: completedLevel,
       status: 'won',
       finishReason: 'all levels completed',
@@ -39,7 +43,14 @@ function levelComplete(): void {
       protocol: getProtocol(),
     })
     localStorage.setItem('protocol', JSON.stringify(getProtocol()))
-    location.reload()
+    // Give the final snapshot a chance to reach the server before unloading.
+    void saving.then(
+      () => location.reload(),
+      error => {
+        console.error('Failed to save winning game session:', error)
+        location.reload()
+      },
+    )
   } else {
     if (checkTimerWorking()) stopTimer()
     toggleModal()
@@ -48,6 +59,8 @@ function levelComplete(): void {
         LEVEL.getCurrentLevel() - 1
       } is complete! Congratulation! Well done! It's time to Level ${LEVEL.getCurrentLevel()}`
     )
+    observeWorld('level-complete')
+    finishObservation('completed')
     void saveGameSession({
       levelNumber: completedLevel,
       status: 'completed',

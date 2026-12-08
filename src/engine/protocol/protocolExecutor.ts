@@ -13,6 +13,7 @@ import { Event } from '../../types/eventTypes'
 import foodEaten from './foodEaten'
 import bonus from './bonuses'
 import setSpeed from './setSpeed'
+import { observeWorld } from './observeWorld'
 /**
  * Выполняет последнюю запись в протоколе игры
  */
@@ -52,6 +53,9 @@ function protocolExecutor(newEvent: Event): void {
     case 'game over':
       gameOver(String(value))
       break
+  }
+  if (name !== 'start level' && name !== 'level is complete' && name !== 'game over') {
+    observeWorld(`event:${name}`)
   }
 }
 

@@ -3,7 +3,8 @@
 {
 const fs=require('fs'),path=require('path'),ts=require('typescript'),assert=require('node:assert/strict');
 for(const ext of ['.ts','.tsx'])require.extensions[ext]=(m,file)=>m._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{fileName:file,compilerOptions:{module:ts.ModuleKind.CommonJS,esModuleInterop:true,jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2020}}).outputText,file);
-global.localStorage={setItem:()=>{}};global.location={reload:()=>console.log('RELOAD')};
+const localRecords=new Map();
+global.localStorage={setItem:(key,value)=>localRecords.set(key,value)};global.location={reload:()=>console.log('RELOAD')};
 const root=process.cwd(),load=p=>require(path.join(root,p));
 const repository=path.join(root,'src/services/gameSessionRepository.ts');
 require.cache[repository]={id:repository,filename:repository,loaded:true,exports:{saveGameSession:async()=>{}}};
@@ -28,6 +29,16 @@ for(let expected=1;expected<=3;expected++){
  assert(timer.checkTimerWorking());
 }
 console.log('PASS transitions 1->2->3->4 and direction/resume.');
+const observation=require('../src/engine/protocol/observationJournal.ts');
+assert.equal(JSON.parse(localRecords.get(observation.OBSERVATION_STORAGE_KEY)).level,3);
+const executor=load('src/engine/protocol/protocolExecutor.ts').default;
+executor({name:'game over',value:'time limit'});
+const localObservation=JSON.parse(localRecords.get(observation.OBSERVATION_STORAGE_KEY));
+assert.equal(localObservation.level,4);
+assert.equal(localObservation.status,'game_over');
+assert(localObservation.records.length>0);
+assert.equal(JSON.parse(localRecords.get('protocol')).at(-1).name,'game over');
+console.log('PASS: actual Game over handler persists both legacy and observation protocols without authentication.');
 
 }
 {
@@ -244,6 +255,8 @@ function dependency(name) {
   if (name.includes('interruptGameEvent')) return { getInterruptGame: () => interrupted };
   if (name.includes('currentLevel')) return { getCurrentLevel: () => level };
   if (name.includes('pauseEvent')) return { keyboardPauseEvent() {} };
+  if (name.includes('observeWorld')) return { observeWorld() {} };
+  if (name.includes('observationJournal')) return { beginObservationFrame() {} };
   return { __esModule: true, default() {} };
 }
 new Function('require', 'exports', code)(dependency, moduleValue.exports);

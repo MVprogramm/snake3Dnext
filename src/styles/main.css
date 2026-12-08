@@ -22,8 +22,20 @@
 
 html,
 body {
-  height: 100%;
+  min-height: 100%;
   margin: 0;
+}
+
+html {
+  height: 100%;
+}
+
+body {
+  overflow-x: clip;
+}
+
+/* Only the active game locks the document via disableScrolling(). */
+body.no-scroll {
   overflow: hidden;
 }
 
@@ -37,37 +49,33 @@ body {
   height: 100%;
 }
 
+/* Site navigation stays above game menus and outside the WebGL boundary. */
 .home-button {
-  position: fixed;
-  bottom: var(--game-control-offset);
-  transform: translateY(50%);
-  left: calc(var(--game-info-clearance-left, 96px) + 24px);
-  z-index: 40;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 38px;
-  padding: 8px 14px;
-  border: 1px solid rgba(243, 246, 251, 0.45);
-  border-radius: 7px;
-  background: rgba(41, 52, 71, 0.8);
-  color: #f3f6fb;
-  cursor: pointer;
-  font: inherit;
-  font-weight: 700;
+  position:fixed;
+  top:max(12px, calc(env(safe-area-inset-top, 0px) + 8px));
+  left:max(12px, calc(env(safe-area-inset-left, 0px) + 8px));
+  z-index:110;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  min-width:48px;
+  min-height:48px;
+  box-sizing:border-box;
+  padding:10px 14px;
+  border:1px solid #55dfff;
+  border-radius:12px;
+  background:rgba(3,22,49,.95);
+  color:#dffcff;
+  cursor:pointer;
+  font:600 14px/1.2 system-ui,sans-serif;
+  touch-action:manipulation;
 }
-
-.wrapper[data-info-rotated='true'] .home-button {
-  left: var(--game-control-offset);
-  top: calc(var(--game-info-clearance-top, 0px) + 24px);
-  bottom: auto;
-  transform: rotate(90deg) translateY(-50%);
-  transform-origin: top left;
-}
-
-.home-button:hover,
-.home-button:focus-visible {
-  border-color: #00fff2;
-  background: rgba(41, 52, 71, 0.95);
-  outline: none;
+.home-button svg { flex-shrink:0; pointer-events:none; }
+.home-button span { white-space:nowrap; pointer-events:none; }
+.home-button:hover { background:#12446a; }
+.home-button:focus-visible { outline:3px solid white; outline-offset:3px; }
+@media (max-width:600px), (max-height:480px) {
+  .home-button { width:48px; height:48px; padding:11px; gap:0; }
+  .home-button span { display:none; }
 }

@@ -1,31 +1,32 @@
 /**
- * @module currentFoodNumber Управление порядковым номером текущей еды
+ * @module currentFoodNumber Учёт съеденной еды в текущем запуске уровня
  *    @var currentFoodNumber Номер текущей еды
  *    @function setCurrentFoodNumber Задает номер текущей еды
- *    @function getCurrentFoodNumber Возвращает номер текущей еды
+ *    @function getCurrentFoodNumber Возвращает число съеденных яблок
  *    @function howMuchIsLeftToEat Вычисляет, сколько ещё еды осталось съесть
  */
 import { getProtocol } from "../protocol/protocol";
 import { getAmountOfFood } from "./amountOfFoodPerLevel";
 /**
- * @var порядковый номер отображаемой еды на текущем уровне
+ * @var число съеденных яблок текущего запуска уровня
  */
-let currentFoodNumber: number;
+let currentFoodNumber = 0;
 /**
- * Вычисляет порядковый номер отображаемой еды на текущем уровне
+ * Пересчитывает число съеденных яблок текущего запуска уровня
  * @param currentLevel - текущий уровень игры
- * @description Суммируем все записи о генерации еды на текущем уровне и заносим сумму в currentFoodNumber
+ * @description Считаем полученную еду только после последнего запуска уровня.
+ * Название getter сохранено для совместимости: значение — число съеденных яблок.
  */
 export function setCurrentFoodNumber(currentLevel: number): void {
-  const currentLevelStart = getProtocol().findIndex(
+  const currentLevelStart = getProtocol().findLastIndex(
     (notice) => notice.name === "start level" && notice.value === currentLevel
   );
-  currentFoodNumber = getProtocol()
+  currentFoodNumber = currentLevelStart < 0 ? 0 : getProtocol()
     .slice(currentLevelStart)
-    .filter((notice) => notice.name === "set food").length;
+    .filter((notice) => notice.name === "food eaten").length;
 }
 /**
- * Возвращает порядковый номер отображаемой еды на текущем уровне
+ * Возвращает число съеденных яблок текущего запуска уровня
  * @returns currentFoodNumber
  */
 export function getCurrentFoodNumber(): number {
@@ -36,7 +37,7 @@ export function getCurrentFoodNumber(): number {
  * @returns howMuchIsLeftToEat
  */
 export function howMuchIsLeftToEat(): number {
-  const howMuchIsLeftToEat = getAmountOfFood() - getCurrentFoodNumber();
+  const howMuchIsLeftToEat = Math.max(0, getAmountOfFood() - getCurrentFoodNumber());
 
   return howMuchIsLeftToEat;
 }

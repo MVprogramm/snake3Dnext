@@ -16,7 +16,7 @@ function findLastMoveDirection(): Event {
     (event) => event.name === 'start level'
   )
   const lastLevelNumber = allStartLevelEvents[allStartLevelEvents.length - 1].value
-  const lastStartLevelEvent = getProtocol().findIndex(
+  const lastStartLevelEvent = getProtocol().findLastIndex(
     (event) => event.name === 'start level' && event.value === lastLevelNumber
   )
   const moveDirections = getProtocol()

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { getSupabaseClient } from '../services/supabaseClient'
 import { signOut } from '../services/authRepository'
+import SessionAnalysis from './SessionAnalysis'
 import {
   GameSessionSummary,
   listGameSessions,
@@ -252,6 +253,7 @@ function PersonalCabinet() {
                   <span>{session.appleTimeOverrunAvg === null ? 'Маршрут: —' : `Маршрут: ${session.appleTimeOverrunAvg.toFixed(2)}×`}</span>
                   <span>{session.status === 'game_over' ? 'Не завершён' : 'Завершён'}</span>
                   <time dateTime={session.createdAt}>{formatDate(session.createdAt)}</time>
+                  <SessionAnalysis sessionId={session.id} />
                 </article>
               ))}
             </div>

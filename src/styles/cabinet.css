@@ -104,6 +104,19 @@
 .cabinet-history-list article { display: grid; grid-template-columns: 0.45fr 0.8fr 1fr 1fr 0.8fr 1fr; align-items: center; gap: 12px; padding: 14px; background: #101e2d; color: #8998aa; font-size: 11px; }
 .cabinet-history-list strong, .cabinet-history-level { color: #fff; }
 .cabinet-history-list time { text-align: right; }
+.cabinet-analysis { grid-column:1 / -1; }
+.cabinet-analysis-toggle { min-height:44px; padding:8px 14px; border:1px solid #426277; border-radius:8px; background:#142b3b; color:#dffcff; cursor:pointer; }
+.cabinet-analysis-toggle:focus-visible { outline:2px solid #9cefff; outline-offset:3px; }
+.cabinet-analysis-toggle:disabled { opacity:.6; cursor:wait; }
+.cabinet-analysis-values { display:flex; flex-wrap:wrap; gap:12px 24px; margin:14px 0; }
+.cabinet-analysis-values div { min-width:110px; }
+.cabinet-analysis-values dt { color:#8998aa; }
+.cabinet-analysis-values dd { margin:5px 0 0; color:#fff; font-size:16px; font-weight:700; }
+.cabinet-analysis p { line-height:1.5; }
+.cabinet-analysis-table { max-width:100%; overflow-x:auto; margin-top:12px; }
+.cabinet-analysis-table table { border-collapse:collapse; min-width:460px; width:100%; }
+.cabinet-analysis-table caption { text-align:left; padding:8px 0; color:#dffcff; }
+.cabinet-analysis-table th, .cabinet-analysis-table td { text-align:left; padding:10px 8px; border-bottom:1px solid #294254; }
 .cabinet-empty { margin-top: 26px; color: #8998aa; }
 
 .cabinet-state { display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box; padding: 30px; text-align: center; }

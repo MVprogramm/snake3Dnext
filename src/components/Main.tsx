@@ -60,6 +60,7 @@ import { ACESFilmicToneMapping, SRGBColorSpace } from 'three'
 import { useMenuStore } from '../store/menuStore'
 import ArenaViewport from './ArenaViewport'
 import WebGLBoundary from './WebGLBoundary'
+import HomeButton from './HomeButton'
 
 const Game = lazy(() => import('./Game').then((m) => ({ default: m.Game })))
 const Menu = lazy(() => import('./Menu'))
@@ -123,6 +124,7 @@ function Main() {
 
   return (
     <div className='main'>
+      <HomeButton />
       <Suspense fallback={<LoadingFallback text='Инициализация приложения...' />}>
         <WebGLBoundary><Wrapper>
           <ArenaViewport />

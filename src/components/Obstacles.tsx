@@ -14,6 +14,7 @@ import moveObstacles from '../engine/obstacles/moveObstacles'
 import { checkMistake } from '../engine/lives/isMistake'
 import { getCurrentLevel } from '../engine/levels/currentLevel'
 import { updateAppleTimeIdealRoute } from '../engine/protocol/appleTimeEfficiency'
+import { observeWorld } from '../engine/protocol/observeWorld'
 
 let threeCoordX: THREE.Vector3[] = []
 let threeCoordY: THREE.Vector3[] = []
@@ -193,6 +194,7 @@ const Obstacles: React.FC = () => {
     const centreX=(gridSize+1)/2, centreY=(getFieldRows()+1)/2
     setMovingObstacleVisualPositions('x',threeCoordX.map(vec=>[vec.x+centreX,vec.y+centreY]))
     setMovingObstacleVisualPositions('y',threeCoordY.map(vec=>[vec.x+centreX,vec.y+centreY]))
+    observeWorld('obstacles')
     const activeX=getMovingHighlightedCells('x'), activeY=getMovingHighlightedCells('y')
     // 5. Передаём позиции в рефы
     Object.entries(obstaclesRefs.current).forEach(([key, ref]) => {

@@ -20,3 +20,9 @@ Each task file should include:
 - manual test steps.
 
 Before coding, the agent should read `AGENTS.md`, `docs/architecture-map.md`, and the relevant file from this directory.
+
+## Planned player analysis
+
+- [036 — Анализ управления по протоколу и история прогресса](036-player-quality-analysis.md)
+  — specification; protocol replay, numeric metrics, server history and personal records.
+- [Правила оценки](../player-skill-metrics.md) — definitions, formulas, limitations and comparison rules.

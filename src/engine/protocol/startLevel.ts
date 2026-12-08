@@ -19,6 +19,7 @@ import { resetStopsGrowingBonusProbabilityLaunch } from "../bonuses/snakeStopsGr
 import { closeSnakeMouthOnly } from "../../animations/snakeAnimation/headAnimations/foodEatenAnimation";
 import { stopTimer } from "../time/isTimer";
 import { resetNewMoveDirection } from "../events/changeDirectionEvent";
+import { startWorldObservation } from './observeWorld';
 /**
  * Запускает текущий уровень игры
  * @description
@@ -47,6 +48,7 @@ function startLevel(): void {
   resetExtraTimeBonusProbabilityLaunch();
   resetExtraLifeBonusProbabilityLaunch();
   resetStopsGrowingBonusProbabilityLaunch();
+  startWorldObservation();
 }
 
 export default startLevel;

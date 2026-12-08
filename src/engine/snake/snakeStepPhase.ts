@@ -5,6 +5,14 @@ const MAX_QUEUED_DIRECTIONS = 2
 let pendingSnakeHead: SnakeHeadCoord | null = null
 let queuedSnakeDirections: [number, number][] = []
 
+export function getSnakeStepSnapshot(): { pending: number[] | null; queue: number[][] } {
+  const head = pendingSnakeHead
+  return {
+    pending: head ? [head.snakeHeadCoordX, head.snakeHeadCoordY, head.snakeHeadStepX, head.snakeHeadStepY] : null,
+    queue: queuedSnakeDirections.map(direction => [...direction]),
+  }
+}
+
 export function setPendingSnakeHead(head: SnakeHeadCoord): void {
   pendingSnakeHead = { ...head }
 }

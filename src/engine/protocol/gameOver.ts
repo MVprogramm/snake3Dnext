@@ -9,6 +9,8 @@ import { getMaxScores } from "../scores/maxScoresPerLevel";
 import { getScores } from "../scores/scores";
 import { stopTimer } from "../time/isTimer";
 import { getProtocol } from "./protocol";
+import { observeWorld } from './observeWorld';
+import { finishObservation } from './observationJournal';
 /**
  * Выводит сообщение, помещает протокол в хранилище и перезапускает игру
  * @param value параметр окончания игры: истекло время или кончились жизни
@@ -16,6 +18,8 @@ import { getProtocol } from "./protocol";
 function gameOver(value: string): void {
   const { isVisible, toggleModal, selectTitleMenu } = useMenuStore.getState();
   stopTimer();
+  observeWorld('game-over');
+  finishObservation('game_over');
 
   let titleMenu = "";
   if (value === "no moves") titleMenu = "No moves";

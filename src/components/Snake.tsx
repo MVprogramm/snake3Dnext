@@ -10,6 +10,7 @@ import * as U from '../animations/snakeAnimation/bodyAnimations/snakeBodyProps'
 import { SmoothSnakeTrail } from '../animations/snakeAnimation/smoothSnakeTrail'
 import { getCurrentLevel } from '../engine/levels/currentLevel'
 import { checkHighlightedHeadContact } from '../engine/events/highlightedHeadContact'
+import { observeWorld } from '../engine/protocol/observeWorld'
 
 /**
  * Компонент Snake рендерит 3D-модель змеи, состоящую из головы, тела и хвоста.
@@ -43,6 +44,7 @@ const Snake = () => {
   useFrame((_, delta) => {
     snakeAnimation(delta)
     const obstacleContact = checkHighlightedHeadContact()
+    observeWorld('after-animation-contact')
     const currentBodyLength = getSnakeBodyCoord().length
     const updatedSnake = getVisibleSnakeUnits(currentBodyLength, snakeMaxLength)
 

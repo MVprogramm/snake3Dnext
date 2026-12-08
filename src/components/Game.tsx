@@ -8,6 +8,8 @@ import keyboardEvents from '../engine/events/keyboardEvents'
 import { keyboardPauseEvent } from '../engine/events/pauseEvent'
 import { getInterruptGame } from '../engine/events/interruptGameEvent'
 import { getCurrentLevel } from '../engine/levels/currentLevel'
+import { beginObservationFrame } from '../engine/protocol/observationJournal'
+import { observeWorld } from '../engine/protocol/observeWorld'
 
 export const Game = () => {
   const isVisible = useMenuStore((state) => state.isVisible)
@@ -33,8 +35,10 @@ export const Game = () => {
     }
   }, [isVisible, titleMenu])
 
+  useFrame((_, delta) => beginObservationFrame(delta), -120)
   useFrame(({ gl }, delta) => {
     setLoop(delta)
+    observeWorld('loop')
     renderInfo()
 
     const currentLevel = getCurrentLevel()

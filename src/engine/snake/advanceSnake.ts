@@ -16,6 +16,7 @@ import {
   setPendingSnakeHead,
 } from './snakeStepPhase'
 import { stopSnakeHead } from './stopSnakeHead'
+import { observeWorld } from '../protocol/observeWorld'
 /**
  * Двигает змейку по игровому полю
  * @description
@@ -68,4 +69,5 @@ export function advanceSnake(): void {
       startTimer()
     }
   }
+  observeWorld('snake-step')
 }

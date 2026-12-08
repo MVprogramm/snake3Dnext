@@ -6,6 +6,9 @@
 2. Read the current issue or PRD from `docs/tasks/`, if one exists.
 3. Work only on the requested task.
 4. Do not rewrite the architecture.
+5. For player-quality analysis, protocol replay, personal records, or progress tracking,
+   read `docs/player-skill-metrics.md` and `docs/tasks/036-player-quality-analysis.md`.
+   Preserve the distinction between planned requirements and implemented behavior.
 
 ## Coding rules
 
